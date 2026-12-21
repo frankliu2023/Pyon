@@ -1,0 +1,13 @@
+.build/
+.DS_Store
+Pyon.app/
+dist/
+Windows/bin/
+Windows/obj/
+Tests/Windows/bin/
+Tests/Windows/obj/
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+delivery/wrangler.*.json

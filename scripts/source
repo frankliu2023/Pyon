@@ -1,0 +1,20 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h}"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+mkdir -p .build dist
+temp=$(mktemp -d .build/source.XXXXXX)
+name="Pyon-Mac-$version-Windows-0.3.1-alpha-source"
+root="$temp/$name"
+mkdir -p "$root"/{Sources,Tests,Resources,scripts}
+cp LICENSE NOTICE README.md Info.plist .gitignore "$root/"
+cp Sources/*.swift "$root/Sources/"
+mkdir -p "$root/Windows" "$root/Tests/Windows"
+cp Windows/{*.cs,*.csproj,Pyon.ico,README.md} "$root/Windows/"
+cp Tests/Windows/{*.cs,*.csproj} "$root/Tests/Windows/"
+cp Tests/main.swift "$root/Tests/"
+cp Resources/{Pyon.icns,Icon.png,MenuBunny.png,Panel-dark.png,Panel-light.png} "$root/Resources/"
+cp scripts/{build,test,release,verify,preview,update-local,notarize,source,Icon.swift} "$root/scripts/"
+(cd "$temp" && zip -q -X -r "$name.zip" "$name")
+mv "$temp/$name.zip" dist/
+shasum -a 256 "dist/$name.zip" > "dist/$name.zip.sha256"

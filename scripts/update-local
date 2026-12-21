@@ -1,0 +1,19 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+scripts/test
+mkdir -p .build
+stage=$(mktemp -d .build/stage.XXXXXX)
+if [[ -d Pyon.app ]]; then ditto Pyon.app "$stage/Pyon.app"; fi
+PYON_OUTPUT="$stage/Pyon.app" scripts/build
+for pid in $(pgrep -x Pyon || true); do
+  if [[ "$(ps -p "$pid" -o command=)" == "$PWD/Pyon.app/Contents/MacOS/Pyon" ]]; then
+    kill -TERM "$pid"
+  fi
+done
+if [[ -d Pyon.app ]]; then mv Pyon.app "$stage/previous.app"; fi
+mv "$stage/Pyon.app" Pyon.app
+open -g ./Pyon.app
+sleep 4
+pgrep -fl '/Pyon.app/Contents/MacOS/Pyon'
+defaults read local.pyon.menubar | perl -CS -pe 's/\\U([a-f0-9]{4})/chr(hex($1))/ige'

@@ -1,0 +1,24 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+app=${PYON_OUTPUT:-Pyon.app}
+identity=${PYON_SIGN_IDENTITY:-}
+if [[ -z "$identity" && -x "$app/Contents/MacOS/Pyon" ]]; then
+    if codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc'; then
+        identity=-
+    else
+        identity=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^Authority=\(Apple Development: .*\)$/\1/p' | head -1)
+        if [[ -z "$identity" ]]; then
+            echo "Cannot identify the existing development signature. Set PYON_SIGN_IDENTITY explicitly." >&2
+            exit 1
+        fi
+    fi
+fi
+mkdir -p "$app/Contents/MacOS"
+cp Info.plist "$app/Contents/"
+mkdir -p "$app/Contents/Resources"
+cp Resources/Pyon.icns "$app/Contents/Resources/"
+cp LICENSE NOTICE "$app/Contents/Resources/"
+swiftc -swift-version 5 -target "$(uname -m)-apple-macosx13.0" -module-cache-path .build/modules -O Sources/*.swift -o "$app/Contents/MacOS/Pyon"
+codesign --force --sign "${identity:--}" --timestamp=none "$app"
+codesign --verify --strict "$app"

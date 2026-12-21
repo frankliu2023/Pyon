@@ -1,0 +1,24 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h}"
+mkdir -p .build
+temp=$(mktemp -d .build/check-zip.XXXXXX)
+version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+archive=${1:-dist/Pyon-$version-signed.zip}
+ditto -x -k "$archive" "$temp"
+app="$temp/Pyon.app"
+plutil -lint "$app/Contents/Info.plist"
+test -s "$app/Contents/Resources/Pyon.icns"
+cmp LICENSE "$app/Contents/Resources/LICENSE"
+cmp NOTICE "$app/Contents/Resources/NOTICE"
+codesign --verify --strict --all-architectures --verbose=2 "$app"
+arches=$(lipo -archs "$app/Contents/MacOS/Pyon")
+for platform in arm64 x86_64; do
+  grep -qw "$platform" <<< "$arches"
+  info=$(codesign --display --arch "$platform" --verbose=4 "$app" 2>&1)
+  grep -Fq 'Authority=Developer ID Application:' <<< "$info"
+  grep -Fq 'Timestamp=' <<< "$info"
+  grep -Fq '(runtime)' <<< "$info"
+  echo "$platform OK"
+done
+shasum -a 256 "$archive" | tee "$archive.sha256"

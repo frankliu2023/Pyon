@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using Pyon;
+int cases = 0;
+void Check(bool ok) { if (!ok) throw new Exception($"Failed case {cases+1}"); cases++; }
+foreach (var address in new[]{"https://youtube.com/watch?v=x","https://www.youtube.com/watch?t=5&v=x","https://m.youtube.com/shorts/x"})
+    Check(Rules.Video(address));
+foreach (var address in new[]{"https://youtube.com.evil.test/watch?v=x","https://www.youtube.com/","http://youtube.com/watch?v=x","https://youtube.com/watch?v=","https://youtube.com/watch?v","https://youtube.com@evil.test/watch?v=x","https://youtube.com:999/watch?v=x"})
+    Check(!Rules.Video(address));
+Check(Rules.Player("YouTube Video Player",""));
+Check(Rules.Player("","movie_player"));
+Check(!Rules.Player("YouTube",""));
+foreach (var s in new[]{"Skip","SKIP AD","Skip ads","跳过广告","略過廣告","広告をスキップ"}) Check(Rules.Skip(s));
+foreach (var s in new[]{"Skip navigation","Skip intro","Skip in 5","Learn more",""}) Check(!Rules.Skip(s));
+var r = new Rules();
+Check(r.Ready(0)); r.Attempt(0);
+Check(!r.Ready(1000)); Check(r.Ready(3000)); r.Attempt(3000);
+Check(r.Ready(6000)); r.Attempt(6000);
+Check(!r.Ready(9500)); Check(r.Ready(22000));
+r.Gone(); Check(r.Ready(120000));
+Check(AdAudio.AdMarker("My Ad Center"));
+Check(AdAudio.AdMarker("关于此广告"));
+Check(!AdAudio.AdMarker("Sponsored links"));
+Check(AdAudio.State("Mute (m)") == Sound.Audible);
+Check(AdAudio.State("取消静音 (m)") == Sound.Muted);
+Check(AdAudio.State("Mute microphone") == Sound.Unknown);
+foreach (var s in new[]{"Ad 1 of 2","Ad · 0:15","Sponsored • 0:28","Skip in 5","Skip ad in 5 seconds","广告 0:30","5 秒后可跳过广告","广告","Skip ads"})
+    Check(AdAudio.AdMarker(s));
+foreach (var s in new[]{"Ad settings","Skip intro","0:30","Sponsored links","ad blocker","5 seconds","chapter 1 of 2"})
+    Check(!AdAudio.AdMarker(s));
+Check(AdAudio.AdShowing("html5-video-player ad-showing playing-mode"));
+Check(!AdAudio.AdShowing("html5-video-player not-ad-showing"));
+Check(AdAudio.VolumeTarget("Mute (m)", false, ""));
+Check(AdAudio.VolumeTarget("Unmute", false, "ytp-mute-button ytp-button"));
+Check(!AdAudio.VolumeTarget("Mute", false, ""));
+Check(!AdAudio.VolumeTarget("Mute microphone (m)", false, ""));
+Check(AdAudio.VolumeTarget("Mute", true, ""));
+var midroll = new AdAudio();
+var actions = new System.Collections.Generic.List<Sound>();
+void Frame(string label, Sound state, long time) =>
+    midroll.Observe(AdAudio.AdMarker(label), state, time, s => { actions.Add(s); return true; });
+Frame("Play", Sound.Audible, 0);
+Frame("Ad 1 of 2", Sound.Unknown, 60000);
+Frame("Skip in 5", Sound.Audible, 61200);
+Frame("Ad 2 of 2", Sound.Muted, 66000);
+Frame("Play", Sound.Muted, 70000);
+Frame("Play", Sound.Audible, 71200);
+Check(actions.Count == 2 && actions[0] == Sound.Audible && actions[1] == Sound.Muted);
+Check(!midroll.OwnsMute);
+var audio = new AdAudio();
+int mutes = 0, restores = 0;
+bool Press(Sound before) {
+    if (before == Sound.Audible) mutes++;
+    else if (before == Sound.Muted) restores++;
+    else throw new Exception("Unknown control");
+    return true;
+}
+audio.Observe(false, Sound.Audible, 0, Press);
+Check(!audio.OwnsMute && mutes == 0);
+audio.Observe(true, Sound.Muted, 100, Press);
+audio.Observe(false, Sound.Muted, 200, Press);
+Check(!audio.OwnsMute && restores == 0);
+audio.Observe(true, Sound.Audible, 300, _ => false);
+Check(!audio.OwnsMute);
+audio.Observe(true, Sound.Audible, 400, Press);
+audio.Observe(true, Sound.Muted, 1600, Press);
+Check(audio.OwnsMute && mutes == 1 && restores == 0);
+// The player can rebuild its controls immediately after Skip.
+audio.Observe(false, Sound.Unknown, 2800, Press);
+Check(audio.CanRestore(3000));
+audio.Observe(false, Sound.Muted, 4000, _ => false);
+Check(audio.CanRestore(4200));
+audio.Observe(false, Sound.Muted, 5200, Press);
+Check(!audio.CanRestore(5300) && restores == 1);
+audio.Observe(false, Sound.Muted, 6400, Press);
+Check(restores == 1);
+audio.Observe(false, Sound.Muted, 7600, Press);
+Check(restores == 2);
+audio.Observe(false, Sound.Audible, 8800, Press);
+Check(!audio.OwnsMute);
+// Manual unmute takes precedence until the ad ends.
+audio.Observe(true, Sound.Audible, 10000, Press);
+audio.Observe(true, Sound.Audible, 11200, Press);
+audio.Observe(true, Sound.Audible, 12500, Press);
+Check(mutes == 2 && !audio.OwnsMute);
+audio.Observe(false, Sound.Audible, 13700, Press);
+audio.Observe(true, Sound.Audible, 15000, Press);
+Check(mutes == 3 && audio.OwnsMute);
+audio.Observe(false, Sound.Unknown, 16000, Press);
+audio.Observe(false, Sound.Muted, 25000, Press);
+Check(!audio.OwnsMute && restores == 2);
+audio.Observe(true, Sound.Audible, 27000, Press);
+audio.Reset();
+audio.Observe(false, Sound.Muted, 28200, Press);
+Check(!audio.CanRestore(30000) && restores == 2);
+Check(Savings.Remaining("0:05 / 0:30") == 25);
+Check(Savings.Remaining("5 seconds of 30 seconds") == 25);
+Check(Savings.Remaining("0 Minutes 5 Seconds of 1 Minute 30 Seconds") == 85);
+Check(Savings.Remaining("0分5秒 / 1分30秒") == 85);
+Check(Savings.Remaining("0：05／0：30") == 25);
+foreach (var s in new[]{"1:01 / 0:20","0:15 / 0:15","0:60 / 1:00","0:02 / 10:01","Skip ad in 5","1 / 2","Ad 1 of 2","1:00 / 1:00 / 2:00"}) Check(Savings.Remaining(s)==null);
+var stats = new Savings();
+stats.Click(25,0);
+Check(stats.Confirm(true,true,1200)==null);
+Check(stats.Confirm(false,false,2100)==null);
+Check(stats.Confirm(false,true,2600)==25);
+Check(stats.Confirm(false,true,3000)==null);
+stats.Click(20,4000); stats.Click(17,7000);
+Check(stats.Confirm(false,true,8400)==17);
+stats.Click(null,9000);
+Check(stats.Confirm(false,true,10000)==0);
+stats.Click(15,12000);
+Check(stats.Confirm(false,true,18001)==null);
+stats.Click(25,19000);stats.Reset();
+Check(stats.Confirm(false,true,20000)==null);
+Check(Savings.Format(0)=="—");
+Check(Savings.Format(25)=="25s");
+Check(Savings.Format(80)=="1m 20s");
+Check(Savings.Format(3661)=="1h 1m 1s");
+Check(Savings.PlaybackTimer("1:20 / 1:21:22"));
+Check(!Savings.PlaybackTimer("Skip ad in 5"));
+Check(!Savings.PlaybackTimer("More of this video"));
+Console.WriteLine($"Passed {cases} Windows rules tests");

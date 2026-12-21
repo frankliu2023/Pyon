@@ -1,0 +1,30 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+mkdir -p .build
+sed '/^@main/,$d' Sources/Pyon.swift > .build/Panel.swift
+cat > .build/Render.swift <<'SWIFT'
+import SwiftUI
+@main struct Render {
+    @MainActor static func main() throws {
+        _ = NSApplication.shared
+        NSApp.applicationIconImage = NSImage(contentsOfFile:"Resources/Pyon.icns")
+        let model = Monitor()
+        model.trusted = true
+        model.status = .scanning
+        model.details = "Chrome · Player connected"
+        for dark in [false,true] {
+            let view = Panel(model:model)
+                .background(dark ? Color(white:0.14) : Color(white:0.99))
+                .environment(\.colorScheme,dark ? .dark : .light)
+            let render = ImageRenderer(content:view)
+            render.scale = 2
+            guard let cg = render.cgImage else { fatalError() }
+            let file = dark ? ".build/dark.png" : ".build/light.png"
+            try NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:file))
+        }
+    }
+}
+SWIFT
+swiftc -swift-version 5 -module-cache-path .build/modules Sources/{Visual,Browser,Detector,MenuBunny}.swift .build/{Panel,Render}.swift -o .build/render
+.build/render

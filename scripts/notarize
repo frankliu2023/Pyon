@@ -1,0 +1,18 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h}"
+profile=${1:?Pass the saved notarytool Keychain profile name}
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+base="dist/Pyon-$version"
+temp=$(mktemp -d .build/notarize.XXXXXX)
+ditto -x -k "$base-signed.zip" "$temp"
+app="$temp/Pyon.app"
+codesign --verify --strict "$app"
+codesign -dv --verbose=4 "$app" 2>&1 | grep '^Authority=Developer ID Application:'
+xcrun notarytool submit "$base-signed.zip" --keychain-profile "$profile" --wait --output-format json | tee "$temp/submission.json"
+[[ "$(plutil -extract status raw "$temp/submission.json")" == Accepted ]]
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+spctl --assess --type execute --verbose "$app"
+ditto -c -k --keepParent "$app" "$base.zip"
+shasum -a 256 "$base.zip" > "$base.zip.sha256"
