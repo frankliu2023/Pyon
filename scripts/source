@@ -13,7 +13,7 @@ mkdir -p "$root/Windows" "$root/Tests/Windows"
 cp Windows/{*.cs,*.csproj,Pyon.ico,README.md} "$root/Windows/"
 cp Tests/Windows/{*.cs,*.csproj} "$root/Tests/Windows/"
 cp Tests/main.swift "$root/Tests/"
-cp Resources/{Pyon.icns,Icon.png,MenuBunny.png,Panel-dark.png,Panel-light.png} "$root/Resources/"
+cp Resources/{Pyon.icns,Icon.png,MenuBunny.png,Panel-dark.png,Panel-light.png,Get-Pyon.png,Preview-dark.png,Preview-light.png} "$root/Resources/"
 cp scripts/{build,test,release,verify,preview,update-local,notarize,source,Icon.swift} "$root/scripts/"
 (cd "$temp" && zip -q -X -r "$name.zip" "$name")
 mv "$temp/$name.zip" dist/
