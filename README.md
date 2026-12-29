@@ -51,7 +51,7 @@
 
 **Windows** · Extract the ZIP to a permanent folder and run `Pyon.exe` as a regular user. Right-click the bunny in the system tray. Quit the previous copy before installing an update. See the [Windows guide](Windows/README.md) for startup options and troubleshooting.
 
-Play a YouTube video. On Mac, look for **Player connected**. Pyon follows the browser you used last and checks each of its windows, so the browser does not need to be the front app unless it is hidden. Pyon can miss a skip if the browser hides the page address or player controls. Edge, Brave, Arc and Vivaldi are experimental on Mac.
+Play a YouTube video. On Mac, look for **Player connected**. Pyon follows the browser you used last and checks each of its windows, so the browser does not need to be the front app unless it is hidden. Pyon can miss a skip if the browser hides the page address or player controls. Edge, Brave, Arc, Vivaldi and Firefox are experimental on Mac.
 
 ## Build from source
 

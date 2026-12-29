@@ -7,7 +7,8 @@ import ServiceManagement
 final class Monitor: ObservableObject {
     static let browsers = ["com.apple.Safari":"Safari", "com.google.Chrome":"Chrome",
                            "com.microsoft.edgemac":"Edge", "com.brave.Browser":"Brave",
-                           "company.thebrowser.Browser":"Arc", "com.vivaldi.Vivaldi":"Vivaldi"]
+                           "company.thebrowser.Browser":"Arc", "com.vivaldi.Vivaldi":"Vivaldi",
+                           "org.mozilla.firefox":"Firefox"]
     private let prefs = UserDefaults.standard
     @Published var enabled = !UserDefaults.standard.bool(forKey:"paused") {
         didSet { prefs.set(!enabled, forKey:"paused"); changed() }
@@ -229,7 +230,7 @@ struct Panel: View {
                             }
                         }
                     }
-                    Text("Pyon checks YouTube in the browser you used last, even behind other apps. Chrome and Safari are supported. Edge, Brave, Arc and Vivaldi are experimental.")
+                    Text("Pyon checks YouTube in the browser you used last, even behind other apps. Chrome and Safari are supported. Edge, Brave, Arc, Vivaldi and Firefox are experimental.")
                         .fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
                     Button(diagnostics ? "Hide activity" : "Show recent activity") { diagnostics.toggle() }
                     if diagnostics {
