@@ -101,16 +101,16 @@ final class Monitor: ObservableObject {
                 }
                 return Thread.isMainThread ? check() : DispatchQueue.main.sync(execute: check)
             }
-            let d = browser.detector
+            let d = browser.summary
             DispatchQueue.main.async { [self] in
                 busy = false
                 guard !quitting, token == generation else { return }
-                if d.pressed {
-                    count += 1
+                if d.pressed > 0 {
+                    count += d.pressed
                     prefs.set(count,forKey:"clicks")
                 }
-                if d.confirmed {
-                    confirmed += 1
+                if d.confirmed > 0 {
+                    confirmed += d.confirmed
                     saved += d.saved
                     prefs.set(confirmed,forKey:"returns")
                     prefs.set(saved,forKey:"seconds")
@@ -118,7 +118,7 @@ final class Monitor: ObservableObject {
                 status = result
                 details = [title, d.hasPlayer ? "Player connected" : "", d.ownsMute ? "Muted" : "",
                            d.usedVision ? "OCR" : ""].filter { !$0.isEmpty }.joined(separator:" · ")
-                let message = d.confirmed ? "Playback resumed after ad" : result.rawValue
+                let message = d.confirmed > 0 ? "Playback resumed after ad" : result.rawValue
                 record(title + " · " + message)
             }
         }
