@@ -33,6 +33,9 @@ struct Element: Accessible {
         return Element(ref: value as! AXUIElement)
     }
     var window: Element? { element("AXFocusedWindow") ?? element("AXMainWindow") }
+    var windows: [Element] {
+        (read("AXWindows") as? [AXUIElement] ?? []).map(Element.init).filter { $0.string("AXRole") == "AXWindow" }
+    }
     // Follow focus up to the outermost document, never treat an embedded frame as the page.
     func focusedPage(in window: Element) -> Element? {
         return outerPage(from: element("AXFocusedUIElement"), in: window)
@@ -59,27 +62,73 @@ struct Element: Accessible {
 }
 
 final class Browser {
-    private(set) var detector = Detector<Element>()
+    struct Summary {
+        var pressed = 0
+        var confirmed = 0
+        var saved = 0
+        var hasPlayer = false
+        var ownsMute = false
+        var usedVision = false
+    }
+    private(set) var summary = Summary()
+    // One detector per window, so each keeps its own page, mute and retry state.
+    private var tracked = [(window: Element, detector: Detector<Element>)]()
     private var previous: pid_t?
     private var retryAfter = Date.distantPast
     private var missing = false
-    func suspend() { detector.suspend() }
+    // One status line stands for every watched window. Most informative first.
+    private static let rank: [Outcome] = [.skipped, .retried, .failed, .retry, .ad, .scanning, .waitingPlayer,
+                                          .limited, .unavailable, .noAddress, .idle, .noWindow, .background]
+    func suspend() {
+        for index in tracked.indices { tracked[index].detector.suspend() }
+        summary = Summary()
+    }
     func poll(pid: pid_t, mute: Bool, vision: Bool, active: @escaping () -> Bool) -> Outcome {
         let app = Element(ref: AXUIElementCreateApplication(pid))
         AXUIElementSetMessagingTimeout(app.ref, 0.25)
         if previous != pid || (missing && Date() >= retryAfter) {
+            if previous != pid { suspend(); tracked = [] }
             AXUIElementSetAttributeValue(app.ref, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
             retryAfter = Date().addingTimeInterval(10)
             AXUIElementSetAttributeValue(app.ref, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             previous = pid
         }
-        guard let window = app.window else { suspend(); return .noWindow }
+        // The focused window goes first, so it is scanned soonest and wins status ties.
+        var windows = [Element]()
+        for window in [app.window].compactMap({ $0 }) + app.windows where windows.count < 6 && !windows.contains(window) {
+            windows.append(window)
+        }
+        for index in tracked.indices where !windows.contains(tracked[index].window) { tracked[index].detector.suspend() }
+        tracked.removeAll { !windows.contains($0.window) }
+        summary = Summary()
+        guard !windows.isEmpty else { return .noWindow }
+        var best = Outcome.noWindow
+        for (order, window) in windows.enumerated() {
+            if order > 0 && !active() { break }
+            let index = tracked.firstIndex { $0.window == window } ?? tracked.count
+            if index == tracked.count { tracked.append((window, Detector<Element>())) }
+            let result = scan(&tracked[index].detector, app: app, window: window, pid: pid, mute: mute, vision: vision, active: active)
+            let d = tracked[index].detector
+            summary.pressed += d.pressed ? 1 : 0
+            summary.confirmed += d.confirmed ? 1 : 0
+            summary.saved += d.saved
+            summary.hasPlayer = summary.hasPlayer || d.hasPlayer
+            summary.usedVision = summary.usedVision || d.usedVision
+            if order == 0 { missing = result == .unavailable || result == .noAddress }
+            if order == 0 || (Self.rank.firstIndex(of: result) ?? .max) < (Self.rank.firstIndex(of: best) ?? .max) { best = result }
+        }
+        summary.ownsMute = tracked.contains { $0.detector.ownsMute }
+        return best
+    }
+    private func scan(_ detector: inout Detector<Element>, app: Element, window: Element, pid: pid_t,
+                      mute: Bool, vision: Bool, active: @escaping () -> Bool) -> Outcome {
         detector.autoMute = mute
+        // Focus only resolves inside the focused window. Other windows use the hit test or a walk from the window.
         let focus = app.focusedPage(in: window)
         // A hit test only locates a document. Clicks always use a validated AXButton.
         let page = focus ?? app.pageAtCenter(of: window)
         let samePage = {
-            guard app.window == window else { return false }
+            guard window.string("AXRole") != nil else { return false }
             guard let page else { return true }
             return (focus == nil ? app.pageAtCenter(of: window) : app.focusedPage(in: window)) == page
         }
@@ -91,8 +140,6 @@ final class Browser {
             }
         } : nil
         defer { detector.visualLabel = nil }
-        let result = detector.scan(window: window, focusedPage: page) { samePage() && active() }
-        missing = result == .unavailable || result == .noAddress
-        return result
+        return detector.scan(window: window, focusedPage: page) { samePage() && active() }
     }
 }
