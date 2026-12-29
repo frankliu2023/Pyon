@@ -33,7 +33,7 @@
 
 ## What Pyon does
 
-- **Skips eligible ads.** Keep the YouTube tab in front. Pyon looks for a usable Skip button before and during videos. Ads without one play through.
+- **Skips eligible ads.** Keep the YouTube tab selected in its window. On Mac, the browser can sit behind other apps. On Windows, keep it in front. Pyon looks for a usable Skip button before and during videos. Ads without one play through.
 - **Mutes ads if you choose.** Turn on **Mute during ads** to quiet the player. Pyon tries to restore the sound afterward and leaves a video you already muted alone.
 - **Estimates time saved.** If you skip 5 seconds into a 30-second ad and playback resumes, Pyon credits 25 seconds. An unreadable timer adds no time.
 - **Puts you in control.** Pause auto-skip or enable launch at login from the bunny menu. No browser extension is required.
@@ -51,7 +51,7 @@
 
 **Windows** · Extract the ZIP to a permanent folder and run `Pyon.exe` as a regular user. Right-click the bunny in the system tray. Quit the previous copy before installing an update. See the [Windows guide](Windows/README.md) for startup options and troubleshooting.
 
-Play a YouTube video in the foreground. On Mac, look for **Player connected**. Pyon can miss a skip if the browser hides the page address or player controls. Edge, Brave, Arc and Vivaldi are experimental on Mac.
+Play a YouTube video. On Mac, look for **Player connected**. Pyon follows the browser you used last and checks each of its windows, so the browser does not need to be the front app unless it is hidden. Pyon can miss a skip if the browser hides the page address or player controls. Edge, Brave, Arc and Vivaldi are experimental on Mac.
 
 ## Build from source
 

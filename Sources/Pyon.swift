@@ -37,6 +37,7 @@ final class Monitor: ObservableObject {
     private let worker = DispatchQueue(label:"Pyon.browser", qos:.utility)
     private var timer: Timer?
     private var lastRecord = ""
+    private var recent: pid_t?
     init() {
         timer = Timer.scheduledTimer(withTimeInterval:1.2, repeats:true) { [weak self] _ in self?.tick() }
         timer?.tolerance = 0.15
@@ -58,6 +59,20 @@ final class Monitor: ObservableObject {
         let stamp = Date().formatted(.dateTime.hour().minute().second().locale(Locale(identifier:"en_US")))
         history = ["\(stamp)  \(line)"] + history.prefix(11)
     }
+    // Main thread only. The frontmost supported browser, else the one used most recently,
+    // else any running one. Hidden apps are skipped, so the browser need not be in front.
+    private func target() -> NSRunningApplication? {
+        let usable = { (app: NSRunningApplication) in
+            Self.browsers[app.bundleIdentifier ?? ""] != nil && !app.isTerminated && !app.isHidden
+        }
+        if let front = NSWorkspace.shared.frontmostApplication, usable(front) {
+            recent = front.processIdentifier
+            return front
+        }
+        if let recent, let app = NSRunningApplication(processIdentifier: recent), usable(app) { return app }
+        recent = nil
+        return NSWorkspace.shared.runningApplications.first(where: usable)
+    }
     func tick() {
         let allowed = AXIsProcessTrusted()
         let key = allowed ? "allowed" : "required"
@@ -65,9 +80,7 @@ final class Monitor: ObservableObject {
         if trusted != allowed { trusted = allowed }
         guard !quitting, enabled, allowed else { stopWatching(); return }
         guard !busy else { return }
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              let title = Self.browsers[app.bundleIdentifier ?? ""] else {
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid() { return }
+        guard let app = target(), let title = Self.browsers[app.bundleIdentifier ?? ""] else {
             stopWatching()
             status = .background
             details = ""
@@ -84,7 +97,7 @@ final class Monitor: ObservableObject {
                 let check = { [self] in
                     !quitting && enabled && token == generation && AXIsProcessTrusted() &&
                     (!ocr || (vision && CGPreflightScreenCaptureAccess())) &&
-                    NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+                    target()?.processIdentifier == pid
                 }
                 return Thread.isMainThread ? check() : DispatchQueue.main.sync(execute: check)
             }
@@ -216,7 +229,7 @@ struct Panel: View {
                             }
                         }
                     }
-                    Text("Pyon checks YouTube in the active browser. Chrome and Safari are supported. Edge, Brave, Arc and Vivaldi are experimental.")
+                    Text("Pyon checks YouTube in the browser you used last, even behind other apps. Chrome and Safari are supported. Edge, Brave, Arc and Vivaldi are experimental.")
                         .fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
                     Button(diagnostics ? "Hide activity" : "Show recent activity") { diagnostics.toggle() }
                     if diagnostics {
